@@ -1394,12 +1394,19 @@ fn first_diagnostic_line(stdout: &str, stderr: &str, code: Option<i32>) -> Strin
             };
             format!("{first} {reason}{hint}")
         }
+        _ if first.contains(IDLE_TIMEOUT) => format!(
+            "{first} The screen keeps moving, for example while music or video plays. Pause it, or use a screenshot."
+        ),
         _ => first.to_string(),
     }
 }
 
+/// What `uiautomator dump` prints, with exit code 0, when the screen never stops changing.
+const IDLE_TIMEOUT: &str = "could not get idle state";
+
 fn has_android_shell_error(output: &str) -> bool {
     output.contains("monkey aborted")
+        || output.contains(IDLE_TIMEOUT)
         || output
             .split(|c: char| !c.is_ascii_alphanumeric())
             .any(|word| word == "Exception" || word == "Error")
@@ -2900,6 +2907,9 @@ adb-R5CX123._adb-tls-connect._tcp device product:b0q model:Pixel_9 transport_id:
     fn diagnostic_keeps_one_line_for_other_failures() {
         let header = "Exception occurred while executing 'text':";
         assert_eq!(first_diagnostic_line("", header, Some(255)), header);
+        let idle = "ERROR: could not get idle state.";
+        assert!(has_android_shell_error(idle));
+        assert!(first_diagnostic_line(idle, "", Some(0)).starts_with(&format!("{idle} The screen")));
         assert_eq!(
             first_diagnostic_line("", "adb: device offline\nsecond line\n", Some(1)),
             "adb: device offline"
