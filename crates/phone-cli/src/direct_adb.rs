@@ -3344,13 +3344,15 @@ impl DirectAdbSession {
             width: 1080,
             height: 2400,
         });
+        // A failed dump can still exit 0, so remove the last file or `cat` would return an old screen.
         let xml = self.shell(
-            "uiautomator dump /sdcard/window_dump.xml >/dev/null && cat /sdcard/window_dump.xml",
+            "rm -f /sdcard/window_dump.xml; uiautomator dump /sdcard/window_dump.xml && cat /sdcard/window_dump.xml",
         )?;
         let Some(xml_start) = xml.find("<?xml").or_else(|| xml.find("<hierarchy")) else {
-            return Err(DirectAdbError::Protocol(
-                "uiautomator dump did not emit XML hierarchy".to_string(),
-            ));
+            return Err(DirectAdbError::Protocol(format!(
+                "uiautomator dump did not emit XML hierarchy: {}",
+                xml.trim().lines().next().unwrap_or("no output")
+            )));
         };
         let hierarchy_xml = &xml[xml_start..];
         let parsed = parse_uiautomator_hierarchy(hierarchy_xml, Some(size));
@@ -4559,6 +4561,27 @@ mod tests {
             typed.iter().all(|t| t.len() <= MAX_INPUT_TEXT_CHARS),
             "{typed:?}"
         );
+    }
+
+    #[test]
+    fn direct_adb_failed_dump_reports_the_reason_not_an_old_screen() {
+        let (mut session, server) = super::test_support::mock_shell_session("DIRECT", |dest| {
+            // The phone still holds an earlier dump, and the new one fails with exit code 0.
+            let file = if dest.contains("rm -f /sdcard/window_dump.xml;") {
+                "cat: /sdcard/window_dump.xml: No such file or directory"
+            } else {
+                "<hierarchy rotation=\"0\"></hierarchy>"
+            };
+            Some(format!("ERROR: could not get idle state.\n{file}\n").into_bytes())
+        });
+        let err = session.capture_ui().expect_err("old screen returned");
+        assert!(
+            err.to_string()
+                .ends_with("ERROR: could not get idle state."),
+            "{err}"
+        );
+        drop(session);
+        server.join().expect("mock phone");
     }
 
     #[test]
