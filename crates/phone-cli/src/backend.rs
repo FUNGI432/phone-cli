@@ -499,7 +499,8 @@ pub fn is_url_target(target: &str) -> bool {
             }
         });
         return valid_scheme
-            && (rest.starts_with("//") || matches!(scheme, "mailto" | "tel" | "sms" | "geo"));
+            && (rest.starts_with("//")
+                || matches!(scheme, "mailto" | "tel" | "sms" | "geo" | "spotify"));
     }
     false
 }

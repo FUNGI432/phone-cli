@@ -962,6 +962,8 @@ fn cloud_request_payload_serialization_and_output_parsing() {
     );
     assert!(is_url_target("https://example.com"));
     assert!(!is_url_target("com.apple.Preferences"));
+    assert!(is_url_target("spotify:album:4m2880jivSbbyEGAKfITCa"));
+    assert!(!is_url_target("javascript:alert(1)"));
 
     let initial = build_cloud_interact_body(Some("dev-1"), false, json!({ "type": "state" }));
     assert_eq!(
